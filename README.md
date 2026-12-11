@@ -105,7 +105,7 @@ Found 1 commit:
 | 파일 | 내용 |
 | --- | --- |
 | `main.py` | 엔트리 포인트 |
-| `minigit/cli.py` | REPL, 명령 파싱(`tokenize`), 출력 형식 |
+| `minigit/cli.py` | REPL, 명령 파싱(`MiniGitCLI._tokenize`), 출력 형식 |
 | `minigit/repository.py` | 브랜치 / HEAD / 사용자 상태와 명령별 동작 |
 | `minigit/commit_graph.py` | `Commit`, `CommitGraph`: 위상 정렬, 최단 경로, 조상 탐색 |
 | `minigit/index.py` | `InvertedIndex`: keyword / author 역색인 |

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 import time
 
 from .commit_graph import Commit
@@ -27,44 +26,6 @@ HELP_TEXT = """Commands (case-insensitive):
   HELP                          Show this help
   EXIT | QUIT                   Leave Mini Git
 Wrap arguments that contain spaces in quotes: COMMIT "Add login feature\""""
-
-
-def tokenize(line: str) -> list[str]:
-    """명령 한 줄을 토큰으로 나눈다. 따옴표(" 또는 ')로 감싼 부분은 공백을 포함할 수 있다.
-
-    예: `SEARCH --author="Alice Kim"` -> ["SEARCH", "--author=Alice Kim"]
-    따옴표가 닫히지 않으면 `Invalid args` 오류.
-    """
-    tokens: list[str] = []
-    current: list[str] = []
-    in_token = False
-    quote = None
-    for char in line:
-        if quote:
-            if char == quote:
-                quote = None
-            else:
-                current.append(char)
-        elif char in "\"'":
-            quote = char
-            in_token = True  # 빈 문자열 ""도 토큰으로 인정
-        elif char.isspace():
-            if in_token:
-                tokens.append("".join(current))
-                current = []
-                in_token = False
-        else:
-            current.append(char)
-            in_token = True
-    if quote:
-        raise MiniGitError(INVALID_ARGS)
-    if in_token:
-        tokens.append("".join(current))
-    return tokens
-
-
-def format_timestamp(timestamp: float) -> str:
-    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(timestamp))
 
 
 class MiniGitCLI:
@@ -92,15 +53,12 @@ class MiniGitCLI:
 
     def run(self) -> None:
         """프롬프트를 띄우고 exit/quit 또는 입력 끝(EOF)까지 명령을 반복 처리한다."""
-        echo_input = not sys.stdin.isatty()  # 파이프 입력이면 명령을 화면에 다시 보여 준다
         while self.running:
             try:
                 line = input(PROMPT)
             except (EOFError, KeyboardInterrupt):
                 print()
                 break
-            if echo_input:
-                print(line)
             output = self.execute(line)
             if output:
                 print(output)
@@ -109,7 +67,7 @@ class MiniGitCLI:
     def execute(self, line: str) -> str:
         """명령 한 줄을 실행하고 출력할 문자열을 돌려준다. 오류도 문자열로 돌려준다."""
         try:
-            tokens = tokenize(line)
+            tokens = self._tokenize(line)
             if not tokens:
                 return ""
             handler = self._commands.get(tokens[0].lower())
@@ -119,7 +77,41 @@ class MiniGitCLI:
         except MiniGitError as error:
             return str(error)
 
-    # ------------------------------------------------------------------ 인자 검사/출력 도우미
+    # ------------------------------------------------------------------ 파싱/인자 검사/출력 도우미
+
+    @staticmethod
+    def _tokenize(line: str) -> list[str]:
+        """명령 한 줄을 토큰으로 나눈다. 따옴표(" 또는 ')로 감싼 부분은 공백을 포함할 수 있다.
+
+        예: `SEARCH --author="Alice Kim"` -> ["SEARCH", "--author=Alice Kim"]
+        따옴표가 닫히지 않으면 `Invalid args` 오류.
+        """
+        tokens: list[str] = []
+        current: list[str] = []
+        in_token = False
+        quote = None
+        for char in line:
+            if quote:
+                if char == quote:
+                    quote = None
+                else:
+                    current.append(char)
+            elif char in "\"'":
+                quote = char
+                in_token = True  # 빈 문자열 ""도 토큰으로 인정
+            elif char.isspace():
+                if in_token:
+                    tokens.append("".join(current))
+                    current = []
+                    in_token = False
+            else:
+                current.append(char)
+                in_token = True
+        if quote:
+            raise MiniGitError(INVALID_ARGS)
+        if in_token:
+            tokens.append("".join(current))
+        return tokens
 
     @staticmethod
     def _expect(args: list[str], count: int) -> None:
@@ -128,18 +120,25 @@ class MiniGitCLI:
             raise MiniGitError(INVALID_ARGS)
 
     @staticmethod
-    def _option_value(arg: str, name: str) -> str | None:
-        """`--name=value` 형식이면 value를, 아니면 None을 돌려준다(옵션 이름은 대소문자 무시)."""
-        prefix = f"--{name}="
+    def _option_value(arg: str, option: str) -> str | None:
+        """지정한 옵션의 값을 돌려준다. 예: `--author=Alice`에서 `Alice`를 반환한다.
+
+        옵션 이름은 대소문자를 구분하지 않으며, 형식이 맞지 않으면 None을 반환한다.
+        """
+        prefix = f"--{option}="
         if arg[: len(prefix)].lower() == prefix:
             return arg[len(prefix) :]
         return None
 
     @staticmethod
-    def _format_commit(commit: Commit) -> list[str]:
+    def _format_timestamp(timestamp: float) -> str:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(timestamp))
+
+    @classmethod
+    def _format_commit(cls, commit: Commit) -> list[str]:
         header = (
             f"commit {commit.hash} ({commit.author}, "
-            f"{format_timestamp(commit.timestamp)}) [{commit.branch}]"
+            f"{cls._format_timestamp(commit.timestamp)}) [{commit.branch}]"
         )
         if commit.parents:
             header += " parents: " + ", ".join(commit.parents)
