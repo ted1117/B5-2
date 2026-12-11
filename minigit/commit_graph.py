@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import deque
 from dataclasses import dataclass
 
 from .errors import MiniGitError
@@ -112,12 +113,10 @@ class CommitGraph:
         커밋을 하나 꺼낼 때마다 자식들의 진입 차수를 1씩 줄인다. O(V + E).
         """
         remaining_parents = {h: len(c.parents) for h, c in self._commits.items()}
-        queue = [h for h, count in remaining_parents.items() if count == 0]
+        queue = deque(h for h, count in remaining_parents.items() if count == 0)
         order: list[Commit] = []
-        front = 0  # list를 큐처럼 쓰기 위한 읽기 위치
-        while front < len(queue):
-            current = queue[front]
-            front += 1
+        while queue:
+            current = queue.popleft()
             order.append(self._commits[current])
             for child in self._children[current]:
                 remaining_parents[child] -= 1
@@ -133,12 +132,10 @@ class CommitGraph:
         """
         start = self.get(commit_hash)
         visited = {start.hash}
-        queue = [start.hash]
+        queue = deque([start.hash])
         result: list[str] = []
-        front = 0
-        while front < len(queue):
-            current = queue[front]
-            front += 1
+        while queue:
+            current = queue.popleft()
             for parent in self._commits[current].parents:
                 if parent not in visited:
                     visited.add(parent)
@@ -158,11 +155,9 @@ class CommitGraph:
         goal = self.get(goal_hash).hash
 
         distance = {goal: 0}
-        queue = [goal]
-        front = 0
-        while front < len(queue):
-            current = queue[front]
-            front += 1
+        queue = deque([goal])
+        while queue:
+            current = queue.popleft()
             if current == start:
                 break  # start보다 goal에 가까운 커밋은 이미 모두 거리가 매겨졌다
             for neighbor in self._neighbors(current):
@@ -176,12 +171,12 @@ class CommitGraph:
         path = [start]
         current = start
         while current != goal:
-            best = None
-            for neighbor in self._neighbors(current):
-                if distance.get(neighbor) == distance[current] - 1:
-                    if best is None or neighbor < best:
-                        best = neighbor
-            current = best
+            step = distance[current] - 1
+            current = min(
+                neighbor
+                for neighbor in self._neighbors(current)
+                if distance.get(neighbor) == step
+            )
             path.append(current)
         return path
 
