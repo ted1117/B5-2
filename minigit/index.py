@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from .commit_graph import Commit
+from minigit.commit_graph import Commit
 
 _PUNCTUATION = ".,!?;:()[]{}\"'`"
 

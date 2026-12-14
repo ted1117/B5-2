@@ -12,7 +12,7 @@ import hashlib
 from collections import deque
 from dataclasses import dataclass
 
-from .errors import MiniGitError
+from minigit.errors import MiniGitError
 
 HASH_LENGTH = 7
 

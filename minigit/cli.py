@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import time
 
-from .commit_graph import Commit
-from .errors import MiniGitError
-from .repository import Repository
+from minigit.commit_graph import Commit
+from minigit.errors import MiniGitError
+from minigit.repository import Repository
 
 PROMPT = "mini-git> "
 INVALID_ARGS = "Invalid args"

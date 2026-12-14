@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import time
-from typing import Callable
+from collections.abc import Callable
 
-from .commit_graph import Commit, CommitGraph
-from .errors import MiniGitError
-from .index import InvertedIndex
-from .sorting import merge_sort
+from minigit.commit_graph import Commit, CommitGraph
+from minigit.errors import MiniGitError
+from minigit.index import InvertedIndex
+from minigit.sorting import merge_sort
 
 DEFAULT_BRANCH = "main"
 SORT_KEYS = {

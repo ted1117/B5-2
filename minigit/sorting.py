@@ -29,12 +29,12 @@ def _merge(left: list, right: list, key: Callable[[Any], Any]) -> list:
     merged = []
     i = j = 0
     while i < len(left) and j < len(right):
-        if key(right[j]) < key(left[i]):
-            merged.append(right[j])
-            j += 1
-        else:
+        if key(left[i]) <= key(right[j]):
             merged.append(left[i])
             i += 1
+        else:
+            merged.append(right[j])
+            j += 1
     merged.extend(left[i:])
     merged.extend(right[j:])
     return merged
