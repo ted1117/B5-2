@@ -46,14 +46,24 @@ class CommitGraph:
         return commit_hash in self._commits
 
     def get(self, commit_hash: str) -> Commit:
-        """hash로 커밋을 찾는다. 없으면 `Unknown commit` 오류."""
+        """hash로 커밋을 찾는다.
+
+        Args:
+            commit_hash: 찾을 커밋의 hash.
+
+        Returns:
+            hash에 해당하는 커밋.
+
+        Raises:
+            MiniGitError: commit_hash에 해당하는 커밋이 없을 때.
+        """
         commit = self._commits.get(commit_hash)
         if commit is None:
             raise MiniGitError(f"Unknown commit: {commit_hash}")
         return commit
 
     def all_commits(self) -> list[Commit]:
-        """생성 순서대로 모든 커밋을 돌려준다."""
+        """모든 커밋을 생성 순서대로 돌려준다."""
         return list(self._commits.values())
 
     def add_commit(
@@ -64,7 +74,21 @@ class CommitGraph:
         parents: tuple[str, ...] | list[str] = (),
         branch: str = "",
     ) -> Commit:
-        """새 커밋을 그래프에 추가한다. 부모는 모두 이미 존재해야 한다."""
+        """새 커밋을 만들어 그래프에 추가한다.
+
+        Args:
+            message: 커밋 메시지.
+            author: 작성자 이름.
+            timestamp: 커밋 시각(유닉스 시간, 초).
+            parents: 부모 커밋의 hash들. 중복된 값은 한 번만 남긴다.
+            branch: 커밋이 만들어진 브랜치 이름(로그 표시용).
+
+        Returns:
+            추가된 커밋.
+
+        Raises:
+            MiniGitError: parents 중 그래프에 없는 커밋이 있을 때.
+        """
         unique_parents: list[str] = []
         for parent in parents:
             if parent not in self._commits:
@@ -91,27 +115,25 @@ class CommitGraph:
     def _new_hash(
         self, seq: int, message: str, author: str, timestamp: float, parents: list[str]
     ) -> str:
-        """커밋 내용 + 순번으로 SHA-1을 만들고 앞 7자리를 쓴다.
-
-        7자리로 자르면 충돌할 수 있으므로, 이미 쓰인 hash면 nonce를 올려 다시 뽑는다.
-        저장소에 없는 값이 나올 때까지 반복하므로 세션 내 유일성이 보장된다.
-        """
+        """커밋 내용과 순번의 SHA-1 앞 7자리로 유일한 hash를 만든다."""
         nonce = 0
         while True:
             raw = f"{seq}|{nonce}|{author}|{timestamp}|{message}|{','.join(parents)}"
             candidate = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:HASH_LENGTH]
             if candidate not in self._commits:
                 return candidate
+            # 7자리로 자르면 충돌할 수 있어, 쓰이지 않은 hash가 나올 때까지 다시 만든다
             nonce += 1
 
     # ------------------------------------------------------------------ 알고리즘
 
     def topological_order(self) -> list[Commit]:
-        """부모가 항상 자식보다 먼저 나오는 순서(위상 정렬, Kahn 알고리즘).
+        """모든 커밋을 부모가 자식보다 먼저 나오는 순서로 정렬한다.
 
-        진입 차수(= 아직 출력되지 않은 부모 수)가 0인 커밋부터 큐에 넣고,
-        커밋을 하나 꺼낼 때마다 자식들의 진입 차수를 1씩 줄인다. O(V + E).
+        Returns:
+            위상 정렬된 커밋 목록.
         """
+        # 아직 출력되지 않은 부모 수(진입 차수). 0이 되어야 큐에 들어간다
         remaining_parents = {h: len(c.parents) for h, c in self._commits.items()}
         queue = deque(h for h, count in remaining_parents.items() if count == 0)
         order: list[Commit] = []
@@ -125,10 +147,16 @@ class CommitGraph:
         return order
 
     def ancestors(self, commit_hash: str) -> list[str]:
-        """부모 방향으로 도달 가능한 모든 조상 hash (자기 자신 제외, 가까운 순, BFS).
+        """커밋의 모든 조상을 가까운 순으로 찾는다.
 
-        부모가 여럿인 커밋이 있으면 같은 조상을 여러 경로로 만나므로,
-        visited 집합으로 한 번만 담는다. O(V + E).
+        Args:
+            commit_hash: 조상을 찾을 커밋의 hash.
+
+        Returns:
+            조상 hash 목록. 자기 자신은 포함하지 않는다.
+
+        Raises:
+            MiniGitError: commit_hash에 해당하는 커밋이 없을 때.
         """
         start = self.get(commit_hash)
         visited = {start.hash}
@@ -137,6 +165,7 @@ class CommitGraph:
         while queue:
             current = queue.popleft()
             for parent in self._commits[current].parents:
+                # 부모가 여럿이면 같은 조상을 여러 경로로 만나므로 한 번만 담는다
                 if parent not in visited:
                     visited.add(parent)
                     result.append(parent)
@@ -144,16 +173,24 @@ class CommitGraph:
         return result
 
     def shortest_path(self, start_hash: str, goal_hash: str) -> list[str] | None:
-        """커밋-부모 연결을 무방향 간선으로 본 최단 경로. 없으면 None.
+        """두 커밋 사이의 최단 경로를 찾는다.
 
-        1) goal에서 BFS를 돌려 각 커밋의 "goal까지 거리"를 구한다.
-        2) start에서 출발해, 거리가 정확히 1 줄어드는 이웃 중 hash가 가장 작은 쪽으로 간다.
-        매 단계에서 가장 작은 hash를 고르므로, 최단 경로가 여러 개일 때
-        `h1->h2->...` 문자열의 사전순이 가장 작은 경로가 된다(hash 길이가 모두 같다).
+        최단 경로가 여러 개면 사전순으로 가장 작은 경로를 고른다.
+
+        Args:
+            start_hash: 출발 커밋의 hash.
+            goal_hash: 도착 커밋의 hash.
+
+        Returns:
+            출발과 도착을 포함한 hash 목록. 경로가 없으면 None.
+
+        Raises:
+            MiniGitError: 두 커밋 중 하나라도 없을 때.
         """
         start = self.get(start_hash).hash
         goal = self.get(goal_hash).hash
 
+        # 1단계: goal에서 BFS를 돌려 각 커밋의 "goal까지 거리"를 구한다
         distance = {goal: 0}
         queue = deque([goal])
         while queue:
@@ -168,6 +205,8 @@ class CommitGraph:
         if start not in distance:
             return None
 
+        # 2단계: start에서 거리가 1 줄어드는 이웃 중 가장 작은 hash로 이동한다.
+        # hash 길이가 모두 같아, 매번 가장 작은 hash를 고르면 전체 경로도 사전순 최소가 된다
         path = [start]
         current = start
         while current != goal:
@@ -181,5 +220,5 @@ class CommitGraph:
         return path
 
     def _neighbors(self, commit_hash: str) -> list[str]:
-        """무방향으로 봤을 때의 이웃: 부모 + 자식."""
+        """무방향으로 본 이웃(부모와 자식)의 hash 목록을 돌려준다."""
         return list(self._commits[commit_hash].parents) + self._children[commit_hash]

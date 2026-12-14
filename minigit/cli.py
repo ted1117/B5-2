@@ -52,7 +52,7 @@ class MiniGitCLI:
     # ------------------------------------------------------------------ REPL
 
     def run(self) -> None:
-        """프롬프트를 띄우고 exit/quit 또는 입력 끝(EOF)까지 명령을 반복 처리한다."""
+        """종료 명령이나 입력 끝(EOF)까지 명령을 반복해서 처리한다."""
         while self.running:
             try:
                 line = input(PROMPT)
@@ -65,7 +65,14 @@ class MiniGitCLI:
                 print()
 
     def execute(self, line: str) -> str:
-        """명령 한 줄을 실행하고 출력할 문자열을 돌려준다. 오류도 문자열로 돌려준다."""
+        """명령 한 줄을 실행한다.
+
+        Args:
+            line: 사용자가 입력한 명령 한 줄.
+
+        Returns:
+            출력할 문자열. MiniGitError가 나면 그 오류 메시지를 돌려준다.
+        """
         try:
             tokens = self._tokenize(line)
             if not tokens:
@@ -81,11 +88,8 @@ class MiniGitCLI:
 
     @staticmethod
     def _tokenize(line: str) -> list[str]:
-        """명령 한 줄을 토큰으로 나눈다. 따옴표(" 또는 ')로 감싼 부분은 공백을 포함할 수 있다.
-
-        예: `SEARCH --author="Alice Kim"` -> ["SEARCH", "--author=Alice Kim"]
-        따옴표가 닫히지 않으면 `Invalid args` 오류.
-        """
+        """명령 한 줄을 따옴표를 고려해 토큰으로 나눈다."""
+        # 예: `SEARCH --author="Alice Kim"` -> ["SEARCH", "--author=Alice Kim"]
         tokens: list[str] = []
         current: list[str] = []
         in_token = False
@@ -107,7 +111,7 @@ class MiniGitCLI:
             else:
                 current.append(char)
                 in_token = True
-        if quote:
+        if quote:  # 따옴표가 닫히지 않았다
             raise MiniGitError(INVALID_ARGS)
         if in_token:
             tokens.append("".join(current))
@@ -115,27 +119,27 @@ class MiniGitCLI:
 
     @staticmethod
     def _expect(args: list[str], count: int) -> None:
-        """인자 개수가 맞고 빈 문자열이 없는지 확인한다."""
+        """인자 개수가 맞고 빈 인자가 없는지 확인한다."""
         if len(args) != count or any(not arg.strip() for arg in args):
             raise MiniGitError(INVALID_ARGS)
 
     @staticmethod
     def _option_value(arg: str, option: str) -> str | None:
-        """지정한 옵션의 값을 돌려준다. 예: `--author=Alice`에서 `Alice`를 반환한다.
-
-        옵션 이름은 대소문자를 구분하지 않으며, 형식이 맞지 않으면 None을 반환한다.
-        """
+        """`--옵션=값` 형식의 인자에서 값을 꺼낸다. 형식이 다르면 None."""
         prefix = f"--{option}="
+        # 옵션 이름은 대소문자를 구분하지 않는다
         if arg[: len(prefix)].lower() == prefix:
             return arg[len(prefix) :]
         return None
 
     @staticmethod
     def _format_timestamp(timestamp: float) -> str:
+        """유닉스 시간을 `YYYY-MM-DD HH:MM:SS` 형식의 현지 시각으로 바꾼다."""
         return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(timestamp))
 
     @classmethod
     def _format_commit(cls, commit: Commit) -> list[str]:
+        """커밋 하나를 LOG 출력용 줄 목록으로 만든다."""
         header = (
             f"commit {commit.hash} ({commit.author}, "
             f"{cls._format_timestamp(commit.timestamp)}) [{commit.branch}]"
@@ -146,6 +150,7 @@ class MiniGitCLI:
 
     @staticmethod
     def _format_found(commits: list[Commit]) -> list[str]:
+        """검색 결과를 출력용 줄 목록으로 만든다."""
         if not commits:
             return ["No commits found."]
         noun = "commit" if len(commits) == 1 else "commits"

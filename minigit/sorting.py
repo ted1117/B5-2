@@ -11,10 +11,14 @@ from typing import Any
 
 
 def merge_sort(items: list, key: Callable[[Any], Any]) -> list:
-    """병합 정렬. 반으로 나눠 각각 정렬한 뒤 합친다.
+    """병합 정렬로 오름차순 정렬한다.
 
-    key: 원소 하나를 받아 비교에 쓸 값을 돌려주는 함수 (예: `lambda c: c.timestamp`)
-    시간 O(n log n)(평균/최악 동일), 추가 공간 O(n), 안정 정렬.
+    Args:
+        items: 정렬할 리스트. 원본은 바뀌지 않는다.
+        key: 원소를 받아 비교할 값을 돌려주는 함수(예: `lambda c: c.timestamp`).
+
+    Returns:
+        정렬된 새 리스트.
     """
     if len(items) < 2:
         return list(items)
@@ -25,10 +29,11 @@ def merge_sort(items: list, key: Callable[[Any], Any]) -> list:
 
 
 def _merge(left: list, right: list, key: Callable[[Any], Any]) -> list:
-    """정렬된 두 리스트를 정렬된 하나로 합친다. O(len(left) + len(right))."""
+    """정렬된 두 리스트를 안정성을 지키며 하나로 합친다."""
     merged = []
     i = j = 0
     while i < len(left) and j < len(right):
+        # 값이 같으면 왼쪽을 먼저 꺼내야 원래 순서가 유지된다(안정 정렬)
         if key(left[i]) <= key(right[j]):
             merged.append(left[i])
             i += 1

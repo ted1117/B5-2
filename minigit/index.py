@@ -11,9 +11,15 @@ _PUNCTUATION = ".,!?;:()[]{}\"'`"
 
 
 def tokenize_message(text: str) -> list[str]:
-    """메시지를 공백으로 나누고 소문자로 정규화한 토큰 목록.
+    """텍스트를 검색용 토큰으로 나눈다.
 
-    토큰 양끝의 문장부호는 떼어 낸다("bug." -> "bug"). 문장부호뿐인 토큰은 그대로 둔다.
+    공백으로 나눈 뒤 소문자로 바꾸고 양끝 문장부호를 뗀다("Bug." -> "bug").
+
+    Args:
+        text: 커밋 메시지 또는 검색어.
+
+    Returns:
+        토큰 목록. 문장부호뿐인 토큰은 그대로 남긴다.
     """
     tokens: list[str] = []
     for raw in text.split():
@@ -30,7 +36,11 @@ class InvertedIndex:
         self._by_author: dict[str, list[str]] = {}
 
     def add(self, commit: Commit) -> None:
-        """커밋 하나를 두 인덱스에 등록한다. 커밋 생성 시점에 호출된다."""
+        """커밋을 키워드 색인과 작성자 색인에 등록한다.
+
+        Args:
+            commit: 등록할 커밋.
+        """
         for token in tokenize_message(commit.message):
             posting = self._by_keyword.setdefault(token, [])
             # 같은 단어가 한 메시지에 여러 번 나와도 hash는 한 번만 넣는다
@@ -39,9 +49,13 @@ class InvertedIndex:
         self._by_author.setdefault(commit.author, []).append(commit.hash)
 
     def search_keyword(self, query: str) -> list[str]:
-        """키워드를 포함한 커밋 hash 목록(생성 순).
+        """키워드가 메시지에 들어 있는 커밋을 찾는다.
 
-        질의가 여러 단어면 모든 단어를 포함한 커밋만 돌려준다(AND).
+        Args:
+            query: 검색어. 여러 단어면 모든 단어를 포함한 커밋만 찾는다(AND).
+
+        Returns:
+            커밋 hash 목록(생성 순). 없으면 빈 목록.
         """
         tokens = tokenize_message(query)
         if not tokens:
@@ -53,5 +67,12 @@ class InvertedIndex:
         return result
 
     def search_author(self, author: str) -> list[str]:
-        """해당 작성자의 커밋 hash 목록(생성 순). 이름은 정확히 일치해야 한다."""
+        """작성자가 만든 커밋을 찾는다.
+
+        Args:
+            author: 작성자 이름. 대소문자까지 정확히 일치해야 한다.
+
+        Returns:
+            커밋 hash 목록(생성 순). 없으면 빈 목록.
+        """
         return list(self._by_author.get(author, []))
